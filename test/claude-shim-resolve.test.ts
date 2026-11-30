@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync, chmodSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { hooksShim } from '../src/claude/shim-template.js';
 import { tmpRepo } from './helpers.js';
@@ -50,7 +50,7 @@ function isolatedNode(root: string): string {
   const bin = join(root, 'node-home', 'bin');
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(root, 'node-home', 'lib'), { recursive: true });
-  const copy = join(bin, 'node');
+  const copy = join(bin, basename(process.execPath));
   if (!existsSync(copy)) {
     copyFileSync(process.execPath, copy);
     chmodSync(copy, 0o755);
@@ -68,6 +68,7 @@ function runShim(root: string, bakedDir: string, projectDir: string): string | n
     encoding: 'utf8',
     env: { ...process.env, MARKER: marker, CLAUDE_PROJECT_DIR: projectDir },
   });
+  assert.ifError(res.error);
   assert.equal(res.status, 0, `shim exited ${res.status}: ${res.stderr}`);
   return existsSync(marker) ? readFileSync(marker, 'utf8') : null;
 }

@@ -123,17 +123,15 @@ export function writeSeedFile(
 export async function readSeedFile(path: string): Promise<SeedContents> {
   const out = new Map<string, SeedEntry>();
   const context: SeedContext = { summaries: {}, synth: {} };
-  // A stream over a missing path reports the failure asynchronously, after the
-  // iterator has already been handed back — outside the reach of the try below.
   if (!existsSync(path)) return { nodes: out, context };
+  const source = createReadStream(path);
+  const sourceClosed = new Promise<void>((resolve) => source.once("close", resolve));
+  const gunzip = createGunzip();
+  source.on("error", (error) => gunzip.destroy(error));
+  const reader = createInterface({ input: source.pipe(gunzip), crlfDelay: Infinity });
   try {
-    const stream = createReadStream(path);
-    // Same reason: an unhandled 'error' on the source is a process-level crash,
-    // not something the pipeline's consumer can catch.
-    stream.on("error", () => {});
-    const rl = createInterface({ input: stream.pipe(createGunzip()), crlfDelay: Infinity });
     let first = true;
-    for await (const line of rl) {
+    for await (const line of reader) {
       if (!line) continue;
       if (first) {
         first = false;
@@ -161,7 +159,13 @@ export async function readSeedFile(path: string): Promise<SeedContents> {
       }
     }
   } catch {
-    return { nodes: out, context }; // whatever parsed before the failure is still usable
+    // Keep the entries parsed before the failure.
+  } finally {
+    reader.close();
+    gunzip.destroy();
+    source.destroy();
+    // Windows keeps the seed locked for deletion until the file handle closes.
+    await sourceClosed;
   }
   return { nodes: out, context };
 }
