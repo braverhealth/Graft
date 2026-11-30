@@ -40,6 +40,7 @@ test("a corrupt or truncated seed yields no entries instead of throwing", async 
     assert.equal(partial.size, 1, "entries before the damage are still usable");
 
     assert.equal((await readSeedFile(join(dir, "missing.gz"))).nodes.size, 0);
+    assert.equal((await readSeedFile(dir)).nodes.size, 0, "a source read error yields no entries");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
